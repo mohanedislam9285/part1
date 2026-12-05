@@ -1,0 +1,57 @@
+{
+  "run_id": "final-20261204213447-seed42",
+  "revision": "cnn-lstm-only-submission",
+  "selected_model": "cnn_lstm",
+  "assigned_primary_model": "cnn_lstm",
+  "selection_rule": "not applicable: CNN-LSTM is the sole learned model in scope",
+  "primary_scheme": "temporal",
+  "secondary_scheme": "spatial",
+  "diagnostic_scheme": "standard",
+  "seed": 42,
+  "data_sha256": "8da1a837fdfedb60c8fa068b407040870b58b3cf5ad44895c01f5e3b9855b97b",
+  "config_sha256": "afd70985399b8b86a9cec602fd7e49fae9149a33adfb8f632edb2c710f2d5442",
+  "locked_cnn_lstm": {
+    "filters": 32,
+    "kernel_size": 3,
+    "dropout": 0.2,
+    "lstm_units": 64,
+    "dense_units": 32,
+    "learning_rate": 0.001,
+    "batch_size": 64,
+    "epochs": 100,
+    "patience": 10,
+    "loss": "mse"
+  },
+  "n_result_rows": 15,
+  "models": [
+    "cnn_lstm"
+  ],
+  "schemes": [
+    "spatial",
+    "standard",
+    "temporal"
+  ],
+  "lookback_days": 7,
+  "feature_columns": [
+    "day_of_week_sin",
+    "day_of_week_cos",
+    "day_of_year_sin",
+    "day_of_year_cos",
+    "pm25_lag1",
+    "pm25_roll3_mean",
+    "pm25_roll7_mean"
+  ],
+  "target_unit": "ug/m3",
+  "statistics": {
+    "bootstrap": {
+      "method": "block bootstrap over temporal folds",
+      "unit": "outer temporal fold (contiguous chronological block)",
+      "n_resamples": 10000,
+      "seed": 42
+    },
+    "note": "No between-model p-values are reported because this group's scope contains one learned model."
+  },
+  "holdout_evaluated": false,
+  "holdout_previous_access": true,
+  "holdout_note": "The reserved holdout was accessed earlier in the project. This CNN-LSTM-only run neither evaluates nor reports it: there is no --allow-holdout path here and no holdout number appears in these artifacts. No model, feature, threshold or epoch was chosen from it. Because the holdout was already accessed, no genuinely untouched future test remains."
+}

@@ -1,0 +1,11 @@
+feature,comparison,scope_a,scope_b,n_common,spearman_rho,jaccard_top3,jaccard_top5,notes
+ALL,across_folds,cnn_lstm:fold1,cnn_lstm:fold2,7,0.6071428571428572,0.2,1.0,importance ranking agreement (exploratory; validation folds only)
+ALL,across_folds,cnn_lstm:fold1,cnn_lstm:fold3,7,0.21428571428571433,0.5,0.42857142857142855,importance ranking agreement (exploratory; validation folds only)
+ALL,across_folds,cnn_lstm:fold1,cnn_lstm:fold4,7,0.42857142857142866,0.2,0.6666666666666666,importance ranking agreement (exploratory; validation folds only)
+ALL,across_folds,cnn_lstm:fold1,cnn_lstm:fold5,7,0.4642857142857144,0.5,0.6666666666666666,importance ranking agreement (exploratory; validation folds only)
+ALL,across_folds,cnn_lstm:fold2,cnn_lstm:fold3,7,0.5357142857142858,0.5,0.42857142857142855,importance ranking agreement (exploratory; validation folds only)
+ALL,across_folds,cnn_lstm:fold2,cnn_lstm:fold4,7,0.7500000000000002,1.0,0.6666666666666666,importance ranking agreement (exploratory; validation folds only)
+ALL,across_folds,cnn_lstm:fold2,cnn_lstm:fold5,7,0.5357142857142858,0.5,0.6666666666666666,importance ranking agreement (exploratory; validation folds only)
+ALL,across_folds,cnn_lstm:fold3,cnn_lstm:fold4,7,0.28571428571428575,0.5,0.42857142857142855,importance ranking agreement (exploratory; validation folds only)
+ALL,across_folds,cnn_lstm:fold3,cnn_lstm:fold5,7,-0.25,0.2,0.42857142857142855,importance ranking agreement (exploratory; validation folds only)
+ALL,across_folds,cnn_lstm:fold4,cnn_lstm:fold5,7,0.8214285714285715,0.5,1.0,importance ranking agreement (exploratory; validation folds only)

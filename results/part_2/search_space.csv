@@ -1,0 +1,8 @@
+model,parameter,values_tried
+cnn_lstm,filters,"[16, 32]"
+cnn_lstm,kernel_size,[3]
+cnn_lstm,lstm_units,"[32, 64]"
+cnn_lstm,dense_units,[32]
+cnn_lstm,dropout,"[0.0, 0.2]"
+cnn_lstm,learning_rate,[0.001]
+cnn_lstm,batch_size,[64]

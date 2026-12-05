@@ -2,17 +2,27 @@ project:
   # Empty group_id keeps every artifact directly under paths.results_root (results/).
   group_id: ""
   seed: 42
+  timezone: UTC
+  target: pm25
   target_unit: ug/m3
+  forecast_origin: end_of_day_t
+  primary_horizon_days: 1
+  secondary_horizons_days: [3, 7]
   lookback_candidates_days: [7]
+  maximum_gap_days: 1
   temporal_folds: 5
   embargo_days: 1
-  holdout_fraction: 0.2
-  holdout_min_days: 30
-  lead_lag_days: 7
-  lead_lag_min_pairs: 30
+  future_test_fraction: 0.2
+  future_test_min_days: 30
+  training_years_at_known_stations: true
+  # Locked from development evidence; see report/ASSUMPTIONS_AND_DECISIONS.md.
+  finalization_locked: true
+  finalist_models: [CNN_LSTM]
+  seasons_naive_period_days: 7
 
 data:
   raw_file: data/raw/extracted/combined_gee_pm25.csv
+  file_format: csv
   date_column: date
   date_format: '%Y-%m-%d'
   timestamp_timezone: UTC
@@ -48,7 +58,9 @@ cleaning:
   target_min_exclusive: 0
   target_max_exclusive: 500
   duplicate_policy: error
+  station_day_aggregation: null
   leakage_columns: []
+  suspect_leakage_patterns: [pm10, pm_10, aqi, air_quality_index]
 
 features:
   predictors: []
@@ -58,5 +70,19 @@ features:
   rolling_windows_days: [3, 7]
   disallow_future_exogenous_values: true
 
+model:
+  cnn_lstm:
+    filters: 32
+    kernel_size: 3
+    dropout: 0.2
+    lstm_units: 64
+    dense_units: 32
+    learning_rate: 0.001
+    batch_size: 64
+    epochs: 100
+    patience: 10
+    loss: mse
+
 paths:
   results_root: results
+  report_root: report

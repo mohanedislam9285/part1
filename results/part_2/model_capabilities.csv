@@ -1,0 +1,2 @@
+family,models,status,evidence
+assigned_model,cnn_lstm,ran,CNN-LSTM is the sole learned model in this group-scoped Part 2 run.

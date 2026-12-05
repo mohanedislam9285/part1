@@ -16,3 +16,82 @@ EXPLORATORY_TEMPORAL = [
     "no2_pct_missing_by_month", "co_pct_missing_by_month",
     "o3_pct_missing_by_month", "notes",
 ]
+
+# --- Part 2 model-training / evaluation contracts ---------------------------
+# One row per model x scheme x fold x repetition, on the original ug/m3 scale.
+RESULTS = [
+    "run_id", "scheme", "scheme_role", "fold", "model", "rmse", "mae", "r2",
+    "n_predictions", "train_seconds", "inference_seconds", "inference_per_1k_ms",
+    "config_id", "seed", "status",
+]
+
+# Predeclared search space, per-trial records and the locked final settings.
+HYPERPARAMETERS = [
+    "run_id", "model", "scheme", "fold", "trial_id", "param_set", "n_trials_in_search",
+    "selection_metric", "selection_value", "selected", "n_train", "n_inner_val",
+    "train_seconds", "seed", "status",
+]
+
+# One row per executed run (date, versions, hardware, hashes, folds, runtime).
+EXPERIMENTS = [
+    "run_id", "run_date_utc", "python", "platform", "hardware", "numpy", "pandas",
+    "scikit_learn", "tensorflow", "model", "scheme", "seeds", "data_sha256",
+    "config_sha256", "folds", "runtime_seconds", "status", "notes",
+]
+
+# Per-prediction records used to rebuild every metric table.
+PREDICTIONS = [
+    "run_id", "scheme", "fold", "model", "station_id", "origin_date", "target_date",
+    "observed", "predicted", "split",
+]
+
+# --- Final-submission analytical contracts ----------------------------------
+# Corrected paired comparisons (descriptive bootstrap probability kept separate
+# from a valid paired sign-flip permutation p-value).
+COMPARISONS = [
+    "scheme", "model", "reference", "metric", "n_folds", "mean_delta", "sd_delta",
+    "ci95_low", "ci95_high", "effect_size_cohens_dz", "practical_difference",
+    "bootstrap_sign_probability", "permutation_p_value", "permutation_p_value_holm",
+    "n_permutations", "permutation_exact",
+]
+
+# Permutation feature importance computed on validation folds (never the holdout).
+FEATURE_IMPORTANCE = [
+    "run_id", "scheme", "fold", "model", "feature", "importance_mean", "importance_sd",
+    "n_repeats", "n_samples", "seed",
+]
+
+# Rank stability of feature importance across folds / schemes / models.
+RANKING_STABILITY = [
+    "feature", "comparison", "scope_a", "scope_b", "n_common", "spearman_rho",
+    "jaccard_top3", "jaccard_top5", "notes",
+]
+
+# Ablation outcomes with fold-level delta RMSE (ablated minus full).
+ABLATION = [
+    "run_id", "ablation", "kind", "model", "scheme", "fold", "removed", "rmse",
+    "delta_rmse", "status", "notes",
+]
+
+# Training-size sensitivity (fraction of the permitted training data used).
+SENSITIVITY = [
+    "run_id", "model", "scheme", "fold", "train_fraction", "n_train", "rmse", "mae",
+    "r2", "n_predictions", "train_seconds", "seed", "status",
+]
+
+# Validation-scheme optimism gap: temporal (unbiased) vs random (diagnostic) folds.
+OPTIMISM = [
+    "model", "metric", "temporal_mean", "standard_mean", "optimism_gap",
+    "temporal_n_folds", "standard_n_folds", "notes",
+]
+
+# Which brief-required model families ran, and why any could not.
+MODEL_CAPABILITIES = [
+    "family", "models", "status", "evidence",
+]
+
+# Largest-error local cases (low/medium/high/extreme + worst day).
+LOCAL_ERROR_CASES = [
+    "run_id", "model", "case", "n_cases", "rmse", "mae", "mean_residual",
+    "min_observed", "max_observed", "example_station", "example_target_date",
+]

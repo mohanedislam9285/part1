@@ -1,236 +1,368 @@
-# PM2.5 Data Audit, EDA and Fold Preparation
+<div align="center">
 
-This repository contains the data-preparation stage of a PM2.5 study:
+# 🌫️ PM2.5 Forecasting with CNN–LSTM
 
-- read and validate the configured source file;
-- clean the daily PM2.5 target under explicit rules;
-- audit station identity, missingness, distributions and temporal coverage;
-- describe predictor relationships by season and station and screen pollutant lead–lag;
-- measure yearly drift in level and high-concentration frequency;
-- reserve an independent future holdout;
-- write temporal, station-grouped and diagnostic fold definitions;
-- check seven-day sequence availability against the temporal folds.
+### A reproducible, time-aware air-quality forecasting research project
 
-> **Data licensing:** the compiled Kaggle bundle is labelled *Other (specified in description)*, and its redistribution terms are not explicit. Use it for local academic analysis only until source-by-source attribution and redistribution rights are confirmed. See [`data/manifest.yaml`](data/manifest.yaml).
+**Group 16** · Daily station-level forecasts · One-day-ahead horizon
 
-## What the saved evidence shows
+[![Python 3.11–3.12](https://img.shields.io/badge/Python-3.11--3.12-3776AB?logo=python&logoColor=white)](src/pyproject.toml)
+[![Model-CNN--LSTM](https://img.shields.io/badge/primary%20model-CNN--LSTM-6A5ACD)](src/configs/project.yaml)
+[![Validation-temporal](https://img.shields.io/badge/validation-time--aware-168C83)](src/splits.py)
+[![License-data caveat](https://img.shields.io/badge/data%20license-review%20required-E6A700)](data/manifest.yaml)
 
-Recorded values from the saved artifacts under [`results/`](results/).
+**The goal:** use recent PM2.5 history to estimate the next day’s concentration at a monitoring station, and evaluate that estimate without letting future information leak into training.
 
-| Item | Recorded value |
+</div>
+
+> [!IMPORTANT]
+> This is a research and coursework project, **not an operational air-quality warning system**. The project records unresolved source-data licensing and provenance questions, and the saved historical future-test score is not a fresh, reproducible evaluation. Read [Limitations and responsible use](#-limitations-and-responsible-use) before interpreting or redistributing the data or results.
+
+## 🧭 Start here
+
+New to the project? This order will help:
+
+1. Read [What the project does](#-what-the-project-does) and [How a forecast is made](#-how-a-forecast-is-made).
+2. Follow [Quick start on Windows](#-quick-start-on-windows) to install the environment.
+3. Run [the safe development workflow](#-safe-development-workflow) one step at a time.
+4. Read the [Part 1 visual guide](docs/diagrams/README.md) for diagrams of the data pipeline, cleaning, EDA, features, validation and tests.
+5. See [Understanding the results](#-understanding-the-results), then open the [technical report](reports/technical_report.pdf) or the [presentation](presentation/slides.pdf). Per-part reports remain available in [`reports/part_1/`](reports/part_1/), [`reports/part_2/`](reports/part_2/) and [`reports/part_3/`](reports/part_3/).
+
+## 🌍 What the project does
+
+PM2.5 is particulate matter with an aerodynamic diameter of 2.5 micrometres or smaller. This project studies whether the recent daily history at a monitoring station can help forecast that station’s PM2.5 concentration one day ahead.
+
+| At a glance | Project setting |
 |---|---|
-| Source rows | 41,718 |
-| Cleaned station-days | 40,983 |
-| Stations after cleaning | 95 |
-| Date span | 2016-11-25 to 2026-04-06 (UTC) |
-| Removed: target ≤ 0 | 727 |
-| Removed: target ≥ 500 | 8 |
-| Duplicate station-days | 0 |
-| Composite station identities before target cleaning | 98 |
-| Distinct source sensor names | 94 |
-| Cleaned PM2.5 median / mean | 7.85 / 9.46 µg/m³ |
-| Cleaned PM2.5 P95 / maximum | 21.65 / 484.98 µg/m³ |
-| Development partition | 30,651 rows, 73 stations, ending 2024-12-07 |
-| Development stations with an uninterrupted run ≥ 14 days | 63 |
-| Development stations with an uninterrupted run ≥ 30 days | 6 |
+| Prediction target | Daily PM2.5 concentration |
+| Target unit | µg/m³ (micrograms per cubic metre) |
+| Forecast origin | End of day *t* |
+| Main forecast | PM2.5 on day *t + 1* |
+| Input history | Seven consecutive daily steps in the configured CNN–LSTM setup |
+| Main learned model | CNN–LSTM |
+| Main validation | Five expanding temporal folds with a one-day embargo |
+| Random seed | 42 |
+| Main data source | [Air Quality – Mediterranean Basin (2016–2026)](https://www.kaggle.com/datasets/sarahameziane/air-quality-mediterranean-basin-20162026) |
 
-Cleaning rule: retain only `0 < PM2.5 < 500 µg/m³`. Rows outside that interval are removed as sentinel or invalid values, not as statistical outliers; high but valid values are kept. The recorded raw and cleaned counts are in [`results/part1_evidence_summary.json`](results/part1_evidence_summary.json).
+The modelling input is the cleaned panel `data/processed/cleaned_daily.csv`: **52,934 station-day observations across 111 station identities**, spanning **2016-11-25 to 2026-04-06 (UTC)**. The recorded cleaning audit ([`data/processed/audit.json`](data/processed/audit.json)) documents 53,792 source rows → 52,934 clean rows (858 removed: 849 at or below 0 and 9 at or above 500) and agrees on 111 stations. A station identity is formed from the sensor name and rounded latitude/longitude so that nearby sites are not automatically merged. See [`data/manifest.yaml`](data/manifest.yaml) for source and licence details. (An older Part 1 Typst narrative still quotes a superseded 40,983-row / 95-station extract; the audit, notebook and Part 1 HTML report all use 52,934 rows / 111 stations.)
 
-The saved summary also records the holdout status. The `folds` command writes a fresh reservation with status `reserved`; the holdout period is excluded from every development fold.
+## 🔭 How a forecast is made
 
-## Data source and placement
+At the end of day *t*, the model receives information from that station’s preceding seven-day sequence and outputs a numeric estimate for day *t + 1*:
 
-The configured source is `data/raw/extracted/combined_gee_pm25.csv`, from the Kaggle dataset [Air Quality – Mediterranean Basin (2016–2026)](https://www.kaggle.com/datasets/sarahameziane/air-quality-mediterranean-basin-20162026). The raw CSV and the upstream `pm25.csv` / `gee_features_daily.csv` files are **not included** in this repository.
+```text
+Past station history (7 daily steps)                  Forecast
+┌───────────────────────────────────────────┐        ┌─────────────────┐
+│ PM2.5 lags + past rolling values          │ ─────▶ │ PM2.5 at t + 1  │
+│ Calendar cycles (day/week and day/year)   │        │     in µg/m³    │
+└───────────────────────────────────────────┘        └─────────────────┘
+                      Forecast made at the end of day t
+```
 
-1. Obtain the dataset from the Kaggle page and review its terms.
-2. Place `combined_gee_pm25.csv` at `data/raw/extracted/combined_gee_pm25.csv`.
-3. Confirm its SHA-256 matches the value recorded in [`data/manifest.yaml`](data/manifest.yaml). The audit refuses to run if the checksum or the manifest fields are missing.
-4. If you also have `pm25.csv` and `gee_features_daily.csv`, keep them in the same folder to run the optional upstream join audit.
+In the configured experiment, the usable model inputs are calendar features, past PM2.5 values, and rolling summaries of past PM2.5. The source also contains meteorological and satellite-derived variables, but their delivery/availability time has not been verified. **Those environmental predictors are therefore not silently treated as known at forecast time.** Feature configuration lives in [`src/configs/project.yaml`](src/configs/project.yaml).
 
-## Setup on Windows
+### 🧠 Model architecture
 
-Python 3.12 is the recorded environment; the package metadata allows 3.11 and 3.12.
+The main network combines a convolutional layer, which can learn short local patterns, with a recurrent LSTM layer, which can summarize sequence order:
+
+```mermaid
+flowchart LR
+    A["Seven-day station sequence"] --> B["Fold-local imputation and scaling"]
+    B --> C["Causal 1D convolution"]
+    C --> D["Layer normalization · ReLU · dropout"]
+    D --> E["Max pooling"]
+    E --> F["LSTM sequence summary"]
+    F --> G["Dense layer"]
+    G --> H["One PM2.5 estimate for t + 1"]
+```
+
+The default network uses a causal `Conv1D`, layer normalization, ReLU activation, dropout, max pooling, an LSTM, a dense ReLU layer, and a single-value output. It is trained with Adam and mean squared error (MSE); early stopping monitors a chronological inner validation segment. The preprocessing pipeline is fitted on each training fold only, then applied to its validation fold. See [`src/pm25_project/models/cnn_lstm.py`](src/pm25_project/models/cnn_lstm.py) and [`src/pm25_project/preprocessing.py`](src/pm25_project/preprocessing.py).
+
+### 🛡️ Why time-aware validation matters
+
+With time-series data, a random split can let a model learn from dates that occur after the dates it is asked to predict. This project instead evaluates on later time periods and separates training from validation with an embargo:
+
+```mermaid
+flowchart LR
+    A["Earlier dates<br/>training window"] --> B["One-day embargo"]
+    B --> C["Later dates<br/>validation window"]
+    C -. "next expanding fold moves forward" .-> A
+```
+
+The temporal folds are the primary development evidence. Separate station-grouped folds explore performance on held-out station groups; they answer a different question from forecasting later dates at known stations. Results from standard/randomized folds are diagnostic only and are not the primary basis for model selection. Fold definitions and their purpose are saved in [`folds/folds_temporal.json`](folds/folds_temporal.json) and [`folds/folds_spatial.json`](folds/folds_spatial.json).
+
+## 📏 How to read the evaluation
+
+The project reports metrics on the original PM2.5 scale:
+
+| Metric | Plain-language meaning | Better value |
+|---|---|---|
+| **RMSE** | Typical error with extra penalty for large misses | Lower |
+| **MAE** | Average absolute difference between forecast and observation | Lower |
+| **R²** | How much variation is explained relative to a simple mean reference | Higher |
+
+MAPE (percentage error) is not used because values close to zero can make it unstable. A forecast should also be compared with simple baselines such as persistence (reuse the latest observed PM2.5) and a seasonal-naive forecast; a neural network is not automatically useful just because it is more complex.
+
+> [!CAUTION]
+> The saved historical future-test metrics are **frozen legacy evidence**, not a score to reproduce by rerunning the evaluator. The recorded values are RMSE **6.0272 µg/m³**, MAE **4.0240 µg/m³**, and R² **0.2394** over **1,716 saved predictions**. The historical checkpoint/configuration needed to reproduce that evaluation is unavailable, and a recorded date-alignment gap remains unresolved. Do not use this score to tune models or claim a verified improvement over persistence. See [`results/future_test_evaluation.json`](results/future_test_evaluation.json) for the recorded values and context.
+
+## 💻 Quick start on Windows
+
+The commands below use **PowerShell**. Python 3.12 (64-bit) is the recorded environment; the package metadata allows Python 3.11 and 3.12.
+
+### 1. Open the project folder
+
+Open PowerShell in the folder containing this README, or navigate to it:
+
+```powershell
+cd "C:\path\to\PM25_CNN_LSTM_Submission_Group16"
+```
+
+### 2. Create and activate a virtual environment
+
+A virtual environment keeps this project’s Python packages separate from other projects on your computer.
 
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
+```
+
+If PowerShell blocks activation, allow it for **this PowerShell process only**, then activate:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+```
+
+### 3. Install the project and its recorded dependencies
+
+```powershell
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 python -m pip install -e src
 ```
 
-If PowerShell blocks activation, run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` in that PowerShell window only, then activate again.
+The dependency file includes TensorFlow and analysis, reporting, and testing packages, so installation may take a few minutes. The editable install makes the `pm25_project` package available to Python while you work in this folder.
 
-## Commands
-
-Run these from the repository root, in order.
+### 4. Check the configuration
 
 ```powershell
-# 1. Validate the configuration.
 python -m pm25_project.cli validate-config --config src/configs/project.yaml
+```
 
-# 2. Read, validate, clean and audit the source CSV.
+You should see `Configuration valid`. The project config expects the source CSV at `data/raw/extracted/combined_gee_pm25.csv`. If the file is absent in your copy, obtain it from the [dataset page](https://www.kaggle.com/datasets/sarahameziane/air-quality-mediterranean-basin-20162026), review its usage terms, and place the CSV at the configured path. There is no automatic data download in this project.
+
+## ▶️ Safe development workflow
+
+Run these commands **in order** from the project root. Each command uses the same explicit configuration:
+
+```powershell
+# 1. Read, validate, and clean the configured source data.
 python -m pm25_project.cli audit --config src/configs/project.yaml
 
-# 3. Write exploratory tables, diagnostics and figures.
+# 2. Create exploratory summaries and plots.
 python -m pm25_project.cli eda --config src/configs/project.yaml
 
-# 4. Reserve the future holdout and write fold definitions.
+# 3. Create or inspect the time-aware development fold definitions.
 python -m pm25_project.cli folds --config src/configs/project.yaml
 
-# 5. Screen PM2.5 lead–lag correlations on the development partition.
-python -m pm25_project.cli lead-lag --config src/configs/project.yaml
+# 4. Score simple baselines on the defined folds.
+python -m pm25_project.cli baselines --config src/configs/project.yaml
 
-# 6. Check seven-day sequence availability against the temporal folds.
-python -m pm25_project.cli sequence-coverage --config src/configs/project.yaml
+# 5. Run the primary CNN–LSTM temporal development experiment.
+python -m pm25_project.cli cnn-lstm --config src/configs/project.yaml
 ```
 
-`audit` writes `data/processed/cleaned_daily.csv`, `data/processed/audit.json`, and the station identity reconciliation files. `eda` reads the cleaned CSV, so run `audit` first. `lead-lag` and `sequence-coverage` require the fold files written by `folds`.
+The `audit` step creates the cleaned daily file under `data/processed/`. The later commands use that file. EDA, fold creation, baseline scoring, and model training can take longer depending on the computer; CNN–LSTM training requires the TensorFlow dependency.
 
-### Optional scripts
+The five template entry points wrap these commands and resolve the configuration path for you:
 
 ```powershell
-# Audit + EDA + the two template summary figures.
-python scripts/run_eda.py
-
-# Report evidence tables and figures; also requires the upstream audit below.
-python scripts/generate_part1_report_evidence.py
-
-# Row-level join check; runs only when pm25.csv and gee_features_daily.csv exist.
-python scripts/audit_upstream_join.py
-
-# Station-relative outlier screens; writes the summary under results/ and row-level tables under data/processed/.
-python scripts/audit_cleaning_quality.py
+python scripts/run_eda.py           # audit + eda + template figures
+python scripts/run_training.py      # CNN–LSTM training with inner selection
+python scripts/run_evaluation.py    # results.csv and comparisons.csv
+python scripts/run_ablation.py      # ablation.csv
+python scripts/run_explicability.py # importance, local cases, ranking stability
 ```
 
-Each script derives its paths from `src/configs/project.yaml` and stops with an actionable message when a prerequisite is missing.
+The notebooks in `notebooks/` reproduce the exploratory checks without retraining: `01_eda.ipynb`, `02_timeseries.ipynb` and `03_test_models.ipynb`.
 
-### Notebooks
+### Optional development analyses
 
-- [`notebooks/01_eda.ipynb`](notebooks/01_eda.ipynb) reproduces the exploratory tables and charts from the cleaned panel.
-- [`notebooks/02_timeseries.ipynb`](notebooks/02_timeseries.ipynb) reports per-station coverage, ACF/PACF, ADF/KPSS/Ljung–Box tests, trend slopes and yearly drift on the development partition. Its outputs are saved in the file.
-
-Both notebooks expect `audit` to have run first, and `02_timeseries.ipynb` also expects `folds` to have written `results/future_holdout.json`. Re-execute headless with:
+After the primary workflow, these commands run additional **development** analyses:
 
 ```powershell
-jupyter-execute --inplace notebooks/02_timeseries.ipynb
+# Evaluate the CNN–LSTM on station-grouped folds.
+python -m pm25_project.cli cnn-lstm-spatial --config src/configs/project.yaml
+
+# Examine variation across random seeds.
+python -m pm25_project.cli cnn-lstm-seeds --config src/configs/project.yaml
+
+# Explore selected CNN–LSTM hyperparameter sensitivity.
+python -m pm25_project.cli cnn-sensitivity --config src/configs/project.yaml
+
+# Compare configured feature ablations.
+python -m pm25_project.cli cnn-feature-ablation --config src/configs/project.yaml
+
+# Examine sensitivity to training-set size.
+python -m pm25_project.cli cnn-train-size --config src/configs/project.yaml
+
+# Build development-only comparison/report assets.
+python -m pm25_project.cli cnn-lstm-finalize-dev --config src/configs/project.yaml
+python -m pm25_project.cli report-assets --config src/configs/project.yaml
 ```
 
-## Cleaning and validation rules
+Use the scripts in `scripts/` for the additional studies represented in the results archive. For example, `python scripts/run_optuna_development.py` launches a nested development-only hyperparameter search. Check a script’s source before changing its settings or starting a long run.
 
-- **Timestamps** are converted to UTC and floored to the day. Naive timestamps require an explicit `data.timestamp_timezone`; mixed timezone formats are rejected.
-- **Target** must be numeric and strictly between the configured exclusive bounds (0 and 500 µg/m³).
-- **Duplicate station-days** are an error by default. The project does not silently aggregate them.
-- **Station identity** is the sensor name plus latitude and longitude rounded to six decimals. This keeps nearby sites with the same sensor name separate. The audit reports how many composite identities collapse only after target cleaning.
-- **Source manifest** requires a URL, title, retrieval date, license note and a matching SHA-256 for the configured file.
-- **Fold-local preprocessing:** `SequencePreprocessor` fits median imputation and scaling on a fitting partition only. It is checked by the test suite and is not applied to the saved panel.
-
-## Fold design
-
-`folds` first reserves the latest consecutive dates as an independent future holdout, then builds folds on the earlier development partition:
-
-| File | Scheme | Purpose |
-|---|---|---|
-| `folds/folds_temporal.json` | Expanding temporal folds | Primary development fold family; five folds with a one-day embargo |
-| `folds/folds_spatial.json` | Station-grouped folds | Held-out station groups |
-| `folds/folds_standard.json` | Random diagnostic folds | Optimism diagnostic only |
-| `results/future_holdout.json` | Independent future holdout | Reserved before development work; never used in the folds |
-
-Fold sizes, date boundaries and embargo days are recorded in each JSON file. The holdout uses `project.holdout_fraction` (0.2) and `project.holdout_min_days` (30) from the configuration.
-
-## Artifacts
-
-| Path | Contents |
-|---|---|
-| [`results/Exploratory_Data.csv`](results/Exploratory_Data.csv) | Per-variable descriptive and missingness table |
-| [`results/Exploratory_temporal.csv`](results/Exploratory_temporal.csv) | Per-station cadence, ACF/PACF, stationarity and trend diagnostics |
-| [`results/station_identity_reconciliation.csv`](results/station_identity_reconciliation.csv) | Sensor name and coordinate mapping for each composite station |
-| [`results/station_identity_reconciliation_summary.json`](results/station_identity_reconciliation_summary.json) | Reconciliation counts |
-| [`results/monthly_trend.csv`](results/monthly_trend.csv) | Monthly observation counts, station counts and PM2.5 quantiles |
-| [`results/correlations.csv`](results/correlations.csv) | Pairwise Pearson and Spearman correlations |
-| [`results/station_summary.csv`](results/station_summary.csv) | Station-level PM2.5 and exceedance summary |
-| [`results/monthly_summary.csv`](results/monthly_summary.csv) | Monthly PM2.5 summary |
-| [`results/seasonal_summary.csv`](results/seasonal_summary.csv) | Seasonal levels and exceedance frequencies |
-| [`results/predictor_relationships_by_season.csv`](results/predictor_relationships_by_season.csv) | PM2.5–predictor Spearman correlations by season |
-| [`results/predictor_relationships_by_station.csv`](results/predictor_relationships_by_station.csv) | PM2.5–predictor Spearman correlations by station |
-| [`results/aod_meteorology_relationships.csv`](results/aod_meteorology_relationships.csv) | Raw and meteorology-adjusted PM2.5–AOD correlations |
-| [`results/aod_by_wind_tertile.csv`](results/aod_by_wind_tertile.csv) | PM2.5–AOD correlation within wind-speed thirds |
-| [`results/yearly_trend.csv`](results/yearly_trend.csv) | Yearly PM2.5 level and high-concentration frequency |
-| [`results/yearly_trend_development.csv`](results/yearly_trend_development.csv) | The same yearly summary on the development partition |
-| [`results/lead_lag_pm25.csv`](results/lead_lag_pm25.csv) | Station-level PM2.5 lead–lag correlations |
-| [`results/lead_lag_summary.csv`](results/lead_lag_summary.csv) | Median lead–lag correlation by variable and lag |
-| [`results/cleaning_quality_audit/cleaning_quality_audit.json`](results/cleaning_quality_audit/cleaning_quality_audit.json) | Cleaning-quality summary; row-level flag tables stay local |
-| [`results/provenance_audit/`](results/provenance_audit/) | Upstream join summary |
-| [`results/pollutant_missingness_station_month_development.csv`](results/pollutant_missingness_station_month_development.csv) | NO2/CO/O3 missingness by station-month |
-| [`results/part1_evidence_summary.json`](results/part1_evidence_summary.json) | Saved summary of the evidence above |
-| [`figures/`](figures/) | Distribution, seasonal, missingness, coverage and summary charts |
-
-The fold definitions in `folds/` and the reservation record `results/future_holdout.json` are committed with the repository. `results/lookback_coverage.csv` is generated when `sequence-coverage` runs.
-
-The specification asks for per-group folders (`results/BXX-YY/`) consolidated into `results/consolidated/`. This project has no group identifier configured, so every artifact is written directly to `results/`. The flat layout is flagged for instructor confirmation.
-
-## Reports and presentation
-
-- [`reports/part_1/Part_1_Report.pdf`](reports/part_1/Part_1_Report.pdf) — Part 1 report.
-- [`presentation/Part_1_Presentation.pptx`](presentation/Part_1_Presentation.pptx) — Part 1 slides.
-- [`presentation/Part_1_Presentation.pdf`](presentation/Part_1_Presentation.pdf) — PDF export of the slides.
-
-## Tests
+### ✅ Run the safe test suite
 
 ```powershell
-python -m pytest -c src/pyproject.toml src/tests -q
+python -m pytest -c src/pyproject.toml src/tests -q --ignore=src/tests/test_final_evaluation.py
 ```
 
-The suite covers cleaning rules, data contracts, EDA artifacts, lead–lag screens, predictor relationships, sequence boundaries, fold construction, leakage checks and temporal features. The recorded run contains 35 tests in 9 files.
+The one excluded test module exercises the single-use future evaluator. Do not run that evaluator as part of routine setup or development.
 
-## Repository layout
+## 📦 Repository layout
+
+The tree follows the course template; every path below exists in this repository.
 
 ```text
 .
+├── .gitignore
+├── README.md
+├── requirements.txt
 ├── data/
-│   ├── manifest.yaml                  source metadata, checksums and license caveat
-│   ├── provenance/                    saved Kaggle metadata snapshot
-│   ├── raw/                           source CSVs (not shipped)
-│   └── processed/                     cleaned panel and audit (generated)
+│   ├── raw/                     source CSV (kept local, see data/manifest.yaml)
+│   └── processed/               cleaned daily panel + cleaning audit (kept local)
 ├── notebooks/
-│   ├── 01_eda.ipynb                   exploratory notebook
-│   └── 02_timeseries.ipynb            coverage, ACF/PACF and stationarity notebook
+│   ├── 01_eda.ipynb             descriptive statistics, missingness, association
+│   ├── 02_timeseries.ipynb      coverage, ACF/PACF, ADF/KPSS, drift
+│   └── 03_test_models.ipynb     fold check, naive baselines, linear benchmark
 ├── src/
-│   ├── config.py                      paths, seed and config helpers for notebooks
-│   ├── features.py                    re-export of build_origin_features
-│   ├── preprocessing.py               re-export of cleaning and fold-local scaling
-│   ├── splits.py                      re-export of the fold constructors
-│   ├── configs/
-│   │   └── project.yaml               data, cleaning, feature and path settings
-│   ├── pm25_project/
-│   │   ├── cli.py                     command-line entry points
-│   │   ├── config.py                  configuration loading and validation
-│   │   ├── data_audit.py              source read, canonicalisation and cleaning
-│   │   ├── eda.py                     exploratory tables and figures
-│   │   ├── features.py                past-only lags, rolling means and calendar terms
-│   │   ├── lead_lag.py                station-level lead–lag correlations
-│   │   ├── preprocessing.py           fold-local sequence imputation and scaling
-│   │   ├── relationships.py           seasonal, station and yearly summaries
-│   │   ├── sequence_audit.py          lookback coverage against the folds
-│   │   ├── sequences.py               station-contained daily windows
-│   │   ├── splits.py                  holdout and fold definitions
-│   │   ├── temporal_diagnostics.py    per-station temporal diagnostics
-│   │   └── schemas.py                 exploratory table column definitions
-│   └── tests/                         automated checks
+│   ├── config.py                paths and SEED = 42
+│   ├── preprocessing.py         cleaning, imputation, fold-local scaling
+│   ├── features.py              lags, rolling means, cyclic calendar terms
+│   ├── splits.py                temporal, spatial and diagnostic folds
+│   ├── models.py                model registry (CNN–LSTM)
+│   ├── test_evaluation.py       RMSE, MAE, R², paired bootstrap
+│   ├── explainability.py        permutation importance, rank stability
+│   ├── ablation.py              feature-family ablation
+│   ├── pm25_project/            full implementation behind those entry points
+│   ├── configs/                 project settings, feature families, search spaces
+│   ├── tests/                   automated checks (splits, leakage, contracts, models)
+│   └── pyproject.toml           package metadata and pytest settings
 ├── scripts/
-│   ├── run_eda.py                     audit + EDA + summary figures
-│   ├── audit_cleaning_quality.py      station-relative outlier screens
-│   ├── audit_upstream_join.py         upstream join reconstruction
-│   └── generate_part1_report_evidence.py
-├── folds/                             committed temporal, spatial and diagnostic fold JSONs
-├── results/                           saved tables and audit outputs
-├── figures/                           saved charts
-├── reports/part_1/                    Part 1 report (PDF)
-└── presentation/                      Part 1 slides (PPTX and PDF)
+│   ├── run_eda.py               EDA tables and figures
+│   ├── run_training.py          CNN–LSTM training and inner selection
+│   ├── run_evaluation.py        results.csv and comparisons.csv
+│   ├── run_ablation.py          ablation.csv
+│   ├── run_explicability.py     importance and ranking stability
+│   └── build_*.py, audit_*.py   report/deck builds and evidence audits
+├── folds/
+│   ├── folds_temporal.json      5 expanding temporal folds
+│   ├── folds_spatial.json       5 station-grouped folds
+│   └── folds_standard.json      5 random diagnostic folds
+├── results/
+│   ├── Exploratory_Data.csv
+│   ├── Exploratory_temporal.csv
+│   ├── results.csv
+│   ├── hyperparameters.csv
+│   ├── feature_importance.csv
+│   ├── comparisons.csv
+│   ├── experiments.csv
+│   ├── ablation.csv
+│   ├── ranking_stability.csv
+│   └── predictions/, tables/, eda/, models/, and the frozen historical evidence
+├── figures/
+│   ├── eda_histogrammes.png
+│   ├── correlation_matrix.png
+│   ├── robustness_plot.png
+│   ├── ablation_barplot.png
+│   └── the per-model and validation charts used in the reports
+├── reports/
+│   ├── technical_report.pdf     14-page English technical report
+│   ├── part_1/ part_2/ part_3/  per-part reports and sources
+│   ├── reproducibility/         validation records and the frozen baseline hash manifest
+│   └── source/                  Typst source of the technical report
+└── presentation/
+    ├── slides.pdf               17-slide talk (about 12 minutes)
+    ├── slides.pptx              editable source of the talk
+    └── Part_1/2/3_Presentation.pptx
 ```
 
-## Limitations
+| Template path | What you will find there |
+|---|---|
+| [`src/config.py`](src/config.py) | Project root, data/results/figure paths and `SEED = 42`, plus the validated config loader |
+| [`src/preprocessing.py`](src/preprocessing.py) | `clean_data`, `numeric_preprocessor`, `SequencePreprocessor` (fold-local imputation and scaling) |
+| [`src/features.py`](src/features.py) | `build_origin_features`: past-only lags, rolling means and calendar cycles |
+| [`src/splits.py`](src/splits.py) | `temporal_panel_folds`, `spatial_folds`, `random_diagnostic_folds`, `save_folds` |
+| [`src/models.py`](src/models.py) | `model_registry` with the CNN–LSTM builder |
+| [`src/test_evaluation.py`](src/test_evaluation.py) | `regression_metrics` and `paired_bootstrap_ci` |
+| [`src/explainability.py`](src/explainability.py) | Permutation importance and Spearman/Jaccard rank stability |
+| [`src/ablation.py`](src/ablation.py) | Feature-family ablation on matched samples |
+| [`src/pm25_project/`](src/pm25_project/) | Full research implementation (sequences, training, diagnostics, benchmarks) |
+| [`src/configs/`](src/configs/) | Project/data settings, feature families, and model search spaces |
+| [`src/tests/`](src/tests/) | Automated checks for preprocessing, data contracts, splits, leakage, metrics, and models |
+| [`notebooks/`](notebooks/) | The three exploratory notebooks, executed on the cleaned panel |
+| [`scripts/`](scripts/) | The five template entry points plus report/deck builds and evidence audits |
+| [`folds/`](folds/) | Temporal, station-grouped, and diagnostic fold definitions |
+| [`data/manifest.yaml`](data/manifest.yaml) | Dataset origin, recorded checksums, and license caveat |
+| [`data/processed/audit.json`](data/processed/audit.json) | Row-level cleaning audit behind the 52,934-row, 111-station cleaned panel |
+| [`results/`](results/) | Result tables at the root, plus predictions, tables, diagnostics and frozen historical evidence |
+| [`figures/`](figures/) | Template summary figures and every chart used in the reports |
+| [`reports/technical_report.pdf`](reports/technical_report.pdf) | The 14-page English technical report |
+| [`presentation/slides.pdf`](presentation/slides.pdf) | The 17-slide presentation for a 10–15 minute talk |
+| [`reports/reproducibility/`](reports/reproducibility/) | Validation records and integrity checks for saved artifacts |
 
-1. **Licensing and provenance.** The bundle is compiled from OpenAQ, Copernicus and NASA sources. Its redistribution terms are not explicit, and the project does not include a complete transformation log from the original providers to the compiled CSV. Do not redistribute the data without confirming source-by-source rights.
-2. **Saved artifacts.** The tables under `results/` were produced from the source file described above. Re-running the commands overwrites them.
-3. **Coverage is uneven.** Many stations have short or interrupted daily histories; the development partition has only six stations with an uninterrupted run of at least 30 days. Any use of the folds must account for this.
+## 📚 Key artifacts and further reading
+
+- **Project configuration:** [`src/configs/project.yaml`](src/configs/project.yaml)
+- **Data provenance and licensing notes:** [`data/manifest.yaml`](data/manifest.yaml)
+- **Cleaning audit:** [`data/processed/audit.json`](data/processed/audit.json)
+- **Temporal out-of-fold results:** [`results/temporal_cv_results.csv`](results/temporal_cv_results.csv)
+- **Development summary:** [`results/development_cv_summary.csv`](results/development_cv_summary.csv)
+- **Model comparisons:** [`results/comparisons.csv`](results/comparisons.csv)
+- **Technical report (14 pages):** [`reports/technical_report.pdf`](reports/technical_report.pdf)
+- **Presentation (17 slides):** [`presentation/slides.pdf`](presentation/slides.pdf)
+- **Saved Part 1 report:** [`reports/part_1/Part_1_Report.pdf`](reports/part_1/Part_1_Report.pdf)
+- **Saved Part 2 report:** [`reports/part_2/Part_2_Report.pdf`](reports/part_2/Part_2_Report.pdf)
+- **Saved Part 3 report:** [`reports/part_3/Part_3_Report.pdf`](reports/part_3/Part_3_Report.pdf)
+- **Saved Part 1 presentation:** [`presentation/Part_1_Presentation.pptx`](presentation/Part_1_Presentation.pptx)
+- **Saved Part 2 presentation:** [`presentation/Part_2_Presentation.pptx`](presentation/Part_2_Presentation.pptx)
+- **Saved Part 3 presentation:** [`presentation/Part_3_Presentation.pptx`](presentation/Part_3_Presentation.pptx)
+
+## ⚠️ Limitations and responsible use
+
+1. **Dataset rights:** Kaggle labels the compiled dataset license “Other (specified in description).” Its description refers to OpenAQ, Copernicus, and NASA data, but the compiled bundle’s redistribution rights are not clear. The project’s manifest recommends local academic analysis until source-by-source attribution and redistribution rights are confirmed. Do not assume that including a file in this repository grants permission to redistribute it.
+2. **Data provenance:** The provided combined CSV does not include a complete transformation log establishing exactly how its upstream feature join was performed.
+3. **Predictor availability:** Delivery latency for exogenous environmental measurements has not been established. Current configured prediction features therefore avoid treating these values as if they were known at the forecast origin.
+4. **Predictive evidence:** The available evidence describes modest predictive skill and does not establish a statistically significant improvement over persistence. Development-fold results are not guarantees of future performance.
+5. **Historical holdout:** The saved future-test result is frozen historical evidence. Its original checkpoint/configuration is not available for a fresh evaluation, and recorded alignment limitations should be disclosed.
+6. **Not operational advice:** Predictions are research outputs, not regulatory measurements, exposure advice, or a substitute for official air-quality monitoring.
+
+For integrity and leakage reasons, do not use future-test labels to select features, tune hyperparameters, or compare new models. The configuration marks finalization as locked; use the development folds for new experiments.
+
+## 🧰 Troubleshooting
+
+| Problem | What to check |
+|---|---|
+| `No module named pm25_project` | Activate `.venv`, confirm you are in the repository root, and rerun `python -m pip install -e src`. |
+| Missing source CSV / cleaned data | Confirm the configured raw CSV exists. Run `audit` before `eda`, `folds`, or model commands. |
+| TensorFlow is unavailable | Activate the intended environment and install dependencies with `python -m pip install -r requirements.txt`. |
+| Configuration validation fails | Check the data path, date and target columns, target units, and station identity settings in [`src/configs/project.yaml`](src/configs/project.yaml). |
+| PowerShell refuses to activate `.venv` | Use the process-scoped execution-policy command in [Quick start](#-quick-start-on-windows); avoid changing the machine-wide policy for this project. |
+
+## 🙌 Acknowledgements
+
+The source dataset is attributed to Sarah Ameziane on Kaggle and the providers identified in the dataset description, including OpenAQ, Copernicus, and NASA. See the [dataset page](https://www.kaggle.com/datasets/sarahameziane/air-quality-mediterranean-basin-20162026) and [`data/manifest.yaml`](data/manifest.yaml); confirm the applicable terms for each source before reuse or redistribution.
+
+
+## Project guide
+
+Generate the detailed Arabic project handbook from the workspace root:
+
+```powershell
+python make_project_guide.py --out docs/project_guide.pdf
+```
+
+The generator creates a beginner-first Arabic handbook with visual explanations, a traced code-to-output walkthrough, a clearly labeled toy forecast example, and an answer-keyed understanding check. It distinguishes verified implementation and saved evidence from unavailable source data and missing pipeline components. The handbook explains how to reproduce what this workspace supports, but it does not pretend the absent raw data, CLI, or model-training code can be understood or rerun from this copy.

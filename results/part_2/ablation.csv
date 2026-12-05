@@ -1,0 +1,36 @@
+run_id,ablation,kind,model,scheme,fold,removed,rmse,delta_rmse,status,notes
+final-20261204213447-seed42,full,reference,cnn_lstm,temporal,1,,5.4208303557089135,0.0,ok,"full feature set, missingness indicators ON, raw target"
+final-20261204213447-seed42,drop_calendar,feature_group,cnn_lstm,temporal,1,"day_of_week_sin,day_of_week_cos,day_of_year_sin,day_of_year_cos",4.7909363964012766,-0.6298939593076369,ok,calendar sin/cos terms removed
+final-20261204213447-seed42,drop_rolling,feature_group,cnn_lstm,temporal,1,"pm25_roll3_mean,pm25_roll7_mean",4.999793866492714,-0.4210364892161991,ok,gap-safe rolling means removed
+final-20261204213447-seed42,drop_origin_lag,feature_group,cnn_lstm,temporal,1,pm25_lag1,5.28992803968045,-0.1309023160284637,ok,origin-day PM2.5 lag removed (history only)
+final-20261204213447-seed42,no_missingness_indicators,preprocessing,cnn_lstm,temporal,1,indicator columns,5.445858313138039,0.02502795742912589,ok,median imputation without missingness indicators
+final-20261204213447-seed42,target_log1p,preprocessing,cnn_lstm,temporal,1,raw target,5.063663068546273,-0.3571672871626408,ok,"log1p target, evaluated back on the original ug/m3 scale"
+final-20261204213447-seed42,full,reference,cnn_lstm,temporal,2,,5.273123279583707,0.0,ok,"full feature set, missingness indicators ON, raw target"
+final-20261204213447-seed42,drop_calendar,feature_group,cnn_lstm,temporal,2,"day_of_week_sin,day_of_week_cos,day_of_year_sin,day_of_year_cos",4.907524581797736,-0.36559869778597154,ok,calendar sin/cos terms removed
+final-20261204213447-seed42,drop_rolling,feature_group,cnn_lstm,temporal,2,"pm25_roll3_mean,pm25_roll7_mean",5.464833163690382,0.19170988410667444,ok,gap-safe rolling means removed
+final-20261204213447-seed42,drop_origin_lag,feature_group,cnn_lstm,temporal,2,pm25_lag1,5.663531263569271,0.39040798398556387,ok,origin-day PM2.5 lag removed (history only)
+final-20261204213447-seed42,no_missingness_indicators,preprocessing,cnn_lstm,temporal,2,indicator columns,5.6521207048838065,0.37899742530009917,ok,median imputation without missingness indicators
+final-20261204213447-seed42,target_log1p,preprocessing,cnn_lstm,temporal,2,raw target,5.1002560929742335,-0.17286718660947376,ok,"log1p target, evaluated back on the original ug/m3 scale"
+final-20261204213447-seed42,full,reference,cnn_lstm,temporal,3,,20.778768795485927,0.0,ok,"full feature set, missingness indicators ON, raw target"
+final-20261204213447-seed42,drop_calendar,feature_group,cnn_lstm,temporal,3,"day_of_week_sin,day_of_week_cos,day_of_year_sin,day_of_year_cos",20.843469879806918,0.06470108432099053,ok,calendar sin/cos terms removed
+final-20261204213447-seed42,drop_rolling,feature_group,cnn_lstm,temporal,3,"pm25_roll3_mean,pm25_roll7_mean",20.80176337993544,0.02299458444951341,ok,gap-safe rolling means removed
+final-20261204213447-seed42,drop_origin_lag,feature_group,cnn_lstm,temporal,3,pm25_lag1,20.89260866006364,0.113839864577713,ok,origin-day PM2.5 lag removed (history only)
+final-20261204213447-seed42,no_missingness_indicators,preprocessing,cnn_lstm,temporal,3,indicator columns,20.858168227567496,0.07939943208156919,ok,median imputation without missingness indicators
+final-20261204213447-seed42,target_log1p,preprocessing,cnn_lstm,temporal,3,raw target,20.912575032163065,0.1338062366771382,ok,"log1p target, evaluated back on the original ug/m3 scale"
+final-20261204213447-seed42,full,reference,cnn_lstm,temporal,4,,4.603778267251333,0.0,ok,"full feature set, missingness indicators ON, raw target"
+final-20261204213447-seed42,drop_calendar,feature_group,cnn_lstm,temporal,4,"day_of_week_sin,day_of_week_cos,day_of_year_sin,day_of_year_cos",4.7822358731571715,0.17845760590583826,ok,calendar sin/cos terms removed
+final-20261204213447-seed42,drop_rolling,feature_group,cnn_lstm,temporal,4,"pm25_roll3_mean,pm25_roll7_mean",4.839017378566066,0.23523911131473252,ok,gap-safe rolling means removed
+final-20261204213447-seed42,drop_origin_lag,feature_group,cnn_lstm,temporal,4,pm25_lag1,5.149183507742478,0.5454052404911449,ok,origin-day PM2.5 lag removed (history only)
+final-20261204213447-seed42,no_missingness_indicators,preprocessing,cnn_lstm,temporal,4,indicator columns,4.92251890056211,0.3187406333107772,ok,median imputation without missingness indicators
+final-20261204213447-seed42,target_log1p,preprocessing,cnn_lstm,temporal,4,raw target,5.016129271972908,0.4123510047215744,ok,"log1p target, evaluated back on the original ug/m3 scale"
+final-20261204213447-seed42,full,reference,cnn_lstm,temporal,5,,6.918266379333387,0.0,ok,"full feature set, missingness indicators ON, raw target"
+final-20261204213447-seed42,drop_calendar,feature_group,cnn_lstm,temporal,5,"day_of_week_sin,day_of_week_cos,day_of_year_sin,day_of_year_cos",6.824425984344085,-0.09384039498930186,ok,calendar sin/cos terms removed
+final-20261204213447-seed42,drop_rolling,feature_group,cnn_lstm,temporal,5,"pm25_roll3_mean,pm25_roll7_mean",6.741205470089126,-0.1770609092442612,ok,gap-safe rolling means removed
+final-20261204213447-seed42,drop_origin_lag,feature_group,cnn_lstm,temporal,5,pm25_lag1,7.159086252716669,0.24081987338328226,ok,origin-day PM2.5 lag removed (history only)
+final-20261204213447-seed42,no_missingness_indicators,preprocessing,cnn_lstm,temporal,5,indicator columns,6.820947264019687,-0.09731911531369963,ok,median imputation without missingness indicators
+final-20261204213447-seed42,target_log1p,preprocessing,cnn_lstm,temporal,5,raw target,6.86465997709426,-0.053606402239126716,ok,"log1p target, evaluated back on the original ug/m3 scale"
+final-20261204213447-seed42,drop_aod,environmental,cnn_lstm,temporal,,AOD,,,not_applicable,"AOD is excluded from the feature contract because forecast-origin availability is undocumented; it was never used, so it cannot be ablated"
+final-20261204213447-seed42,drop_meteorology,environmental,cnn_lstm,temporal,,meteorology,,,not_applicable,"meteorology is excluded from the feature contract because forecast-origin availability is undocumented; it was never used, so it cannot be ablated"
+final-20261204213447-seed42,drop_no2,environmental,cnn_lstm,temporal,,NO2,,,not_applicable,"NO2 is excluded from the feature contract because forecast-origin availability is undocumented; it was never used, so it cannot be ablated"
+final-20261204213447-seed42,drop_co,environmental,cnn_lstm,temporal,,CO,,,not_applicable,"CO is excluded from the feature contract because forecast-origin availability is undocumented; it was never used, so it cannot be ablated"
+final-20261204213447-seed42,drop_o3,environmental,cnn_lstm,temporal,,O3,,,not_applicable,"O3 is excluded from the feature contract because forecast-origin availability is undocumented; it was never used, so it cannot be ablated"

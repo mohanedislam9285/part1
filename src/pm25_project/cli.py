@@ -21,6 +21,7 @@ import pandas as pd
 from .config import load_config, validate_config
 from .data_audit import run_audit
 from .eda import promote_figures, run_eda
+from .final_pipeline import run_submission
 from .lead_lag import lead_lag_table
 from .sequence_audit import sequence_coverage_table
 from .splits import save_folds
@@ -125,6 +126,27 @@ def cmd_lead_lag(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_final(args: argparse.Namespace) -> int:
+    cfg, root = _load(args)
+    out_root = Path(args.out).resolve() if args.out else None
+    models = [m.strip() for m in args.models.split(",")] if args.models else None
+    artifacts = run_submission(
+        cfg, root, out_root=out_root, max_epochs=args.max_epochs, patience=args.patience,
+        models=models, importance_repeats=args.importance_repeats,
+        sensitivity_cnn=args.sensitivity_cnn, make_report=not args.no_report,
+    )
+    summary = artifacts["summary"]
+    print(f"Selected model (temporal fold-mean RMSE): {artifacts['selected_model']}")
+    print(summary[summary["scheme"] == "temporal"][
+        ["model", "n_folds", "rmse_mean", "rmse_ci95_low", "rmse_ci95_high"]].to_string(index=False))
+    print("Holdout NOT evaluated by this command (previously accessed; no flag re-enables it here).")
+    print(f"Wrote final-submission artifacts under {artifacts['out_dir']}")
+    if artifacts.get("report"):
+        print(f"Report + slides: {artifacts['report']}")
+    print(f"Total runtime: {artifacts['total_runtime_seconds']:.1f} s")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m pm25_project.cli",
@@ -147,6 +169,25 @@ def build_parser() -> argparse.ArgumentParser:
             help="Path to project.yaml (default: src/configs/project.yaml).",
         )
         subparser.set_defaults(func=function)
+    final = subparsers.add_parser(
+        "final",
+        help="Run the CNN-LSTM-only final-submission pipeline, analyses and report.",
+    )
+    final.add_argument("--config", default="src/configs/project.yaml",
+                       help="Path to project.yaml (default: src/configs/project.yaml).")
+    final.add_argument("--max-epochs", type=int, default=100, help="Maximum CNN-LSTM epochs.")
+    final.add_argument("--patience", type=int, default=10, help="Early-stopping patience.")
+    final.add_argument("--out", default=None,
+                       help="Override the output directory (default results/part_2_cnn_lstm_only).")
+    final.add_argument("--models", default=None,
+                       help="Optional model scope; only cnn_lstm is accepted.")
+    final.add_argument("--importance-repeats", type=int, default=10,
+                       help="Permutation-importance repeats per feature.")
+    final.add_argument("--sensitivity-cnn", action="store_true",
+                       help="Include the CNN-LSTM in the training-size sensitivity study (slow).")
+    final.add_argument("--no-report", action="store_true",
+                       help="Skip rendering the technical-report PDF and the oral-presentation deck.")
+    final.set_defaults(func=cmd_final)
     return parser
 
 

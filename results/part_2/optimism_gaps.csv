@@ -1,0 +1,4 @@
+model,metric,temporal_mean,standard_mean,optimism_gap,temporal_n_folds,standard_n_folds,notes
+cnn_lstm,rmse,8.750527556925812,8.428145189307319,-0.32238236761849315,5,5,positive gap means random (diagnostic) folds look better than the temporal (primary) folds; random folds never drive selection
+cnn_lstm,mae,4.090355201321507,3.4429954637887983,-0.6473597375327085,5,5,positive gap means random (diagnostic) folds look better than the temporal (primary) folds; random folds never drive selection
+cnn_lstm,r2,0.17012742879381634,0.15122105913784367,-0.01890636965597267,5,5,positive gap means random (diagnostic) folds look better than the temporal (primary) folds; random folds never drive selection

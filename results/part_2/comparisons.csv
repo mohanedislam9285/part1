@@ -1,0 +1,1 @@
+scheme,model,reference,metric,n_folds,mean_delta,sd_delta,ci95_low,ci95_high,effect_size_cohens_dz,practical_difference,bootstrap_sign_probability,permutation_p_value,permutation_p_value_holm,n_permutations,permutation_exact
